@@ -20,7 +20,7 @@ else
   # The font of the earlier version, which drew a word.
   rm -f "$own/logo.ttf"
   install -m 0644 "$here/initcpio-hook" "$hook"
-  printf '%s\n' '# Removes the logo of the boot splash (omarchy-boot-logo tweak).' 'HOOKS+=(taomarchy-boot-logo)' >"$dropin"
+  printf '%s\n' '# Removes the logo of the boot splash (taomarchy-boot-logo tweak).' 'HOOKS+=(taomarchy-boot-logo)' >"$dropin"
 fi
 
 log=$(mktemp)

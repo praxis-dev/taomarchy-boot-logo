@@ -39,8 +39,8 @@ centering out of `initcpio-hook`.
 ## Install
 
 ```
-git clone https://github.com/praxis-dev/omarchy-boot-logo ~/.local/share/omarchy-boot-logo
-cd ~/.local/share/omarchy-boot-logo
+git clone https://github.com/praxis-dev/taomarchy-boot-logo ~/.local/share/taomarchy-boot-logo
+cd ~/.local/share/taomarchy-boot-logo
 ./install.sh
 ```
 
