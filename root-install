@@ -1,0 +1,43 @@
+#!/bin/bash
+# The part of install.sh that needs root. Usage: root-install <Logo.qml> | --remove
+# Copies the (empty) logo to /etc/taomarchy-boot-logo (the boot image is built
+# by root and must not read files a user can change), installs the mkinitcpio
+# hook and rebuilds the boot images.
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+here="$(dirname "$(readlink -f "$0")")"
+own=/etc/taomarchy-boot-logo
+hook=/etc/initcpio/install/taomarchy-boot-logo
+dropin=/etc/mkinitcpio.conf.d/zz-taomarchy-boot-logo.conf
+
+if [[ ${1:-} == --remove ]]; then
+  rm -f "$own/Logo.qml" "$own/logo.ttf" "$hook" "$dropin"
+  rmdir "$own" 2>/dev/null || true
+else
+  [[ -f ${1:-} ]] || { echo "usage: root-install <Logo.qml> | --remove" >&2; exit 1; }
+  install -d -m 0755 "$own"
+  install -m 0644 "$1" "$own/Logo.qml"
+  # The font of the earlier version, which drew a word.
+  rm -f "$own/logo.ttf"
+  install -m 0644 "$here/initcpio-hook" "$hook"
+  printf '%s\n' '# Removes the logo of the boot splash (omarchy-boot-logo tweak).' 'HOOKS+=(taomarchy-boot-logo)' >"$dropin"
+fi
+
+log=$(mktemp)
+if [[ $(omarchy-boot-backend) == none ]]; then
+  mkinitcpio -P 2>&1 | tee "$log"
+else
+  omarchy-boot-rebuild 2>&1 | tee "$log"
+fi
+status=0
+if [[ ${1:-} != --remove ]]; then
+  if grep -q 'taomarchy-boot-logo:' "$log"; then
+    echo "The boot images were rebuilt, but not as intended (see the taomarchy-boot-logo warning above)." >&2
+    status=2
+  elif ! grep -q 'taomarchy-boot-logo' "$log"; then
+    echo "The rebuild did not run the taomarchy-boot-logo hook." >&2
+    status=3
+  fi
+fi
+rm -f "$log"
+exit "$status"
