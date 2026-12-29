@@ -23,7 +23,9 @@ else
   line OUT "boot splash: the mkinitcpio hook or its logo is missing or old"
 fi
 
-launcher=$(type -P omarchy-launch-shell)
+# As the desktop finds it: by Hyprland's PATH, which a terminal's can differ from.
+session_path=$(tr '\0' '\n' 2>/dev/null <"/proc/$(pgrep -u "$USER" -x Hyprland | head -1)/environ" | sed -n 's/^PATH=//p')
+launcher=$(PATH=${session_path:-$PATH} type -P omarchy-launch-shell)
 if [[ $launcher -ef $here/bin/omarchy-launch-shell ]] && grep -qs 'startup-cover.qml' /usr/bin/omarchy-launch-shell &&
   grep -qs 'OMARCHY_PATH") + "/default/splash/ui/Logo.qml"' "$omarchy/shell/startup-cover.qml"; then
   line ok "starting desktop: the cover is started through bin/omarchy-launch-shell"
