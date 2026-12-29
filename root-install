@@ -9,6 +9,9 @@
 #   shutdown screen  the black picture in /var/lib/omarchy/login/shutdown.png,
 #                    and a systemd path unit that puts it back whenever Omarchy
 #                    writes its own (every theme change).
+#   lock screen      the black picture in place of Hyprland's scribble
+#                    /usr/share/hypr/lockdead2.png, and a pacman hook that puts
+#                    it back after every Hyprland update.
 #
 # Root runs only the copies made here, never a file a user can change.
 set -euo pipefail
@@ -22,6 +25,8 @@ greetd=/etc/greetd/config.toml
 stock_greeter=/usr/share/omarchy/default/splash/greeter
 unit=/etc/systemd/system/taomarchy-boot-logo-shutdown
 picture=/var/lib/omarchy/login/shutdown.png
+pacman_hook=/etc/pacman.d/hooks/taomarchy-boot-logo-lock.hook
+scribble=/usr/share/hypr/lockdead2.png
 
 if [[ ${1:-} == --remove ]]; then
   systemctl disable --now taomarchy-boot-logo-shutdown.path 2>/dev/null || true
@@ -31,6 +36,11 @@ if [[ ${1:-} == --remove ]]; then
   # remove.sh runs omarchy-theme-set-splash after this.
   if [[ -f $lib/shutdown.png ]] && cmp -s "$lib/shutdown.png" "$picture"; then rm -f "$picture"; fi
   [[ -f $greetd ]] && sed -i "s|^command = \"$lib/greeter|command = \"$stock_greeter|" "$greetd"
+  rm -f "$pacman_hook"
+  if [[ -f $lib/lockdead2.orig.png && -f $lib/shutdown.png ]] && cmp -s "$lib/shutdown.png" "$scribble"; then
+    install -m 0644 "$lib/lockdead2.orig.png" "$scribble"
+  fi
+  rm -f "$lib/lockdead2.orig.png" "$lib/blank-lock"
   rm -f "$lib/greeter" "$lib/blank-shutdown" "$lib/shutdown.png" "$lib/Logo.qml" "$lib/shim/quickshell"
   rmdir "$lib/shim" "$lib" 2>/dev/null || true
   rm -f "$own/Logo.qml" "$own/logo.ttf" "$hook" "$dropin"
@@ -39,7 +49,7 @@ else
   install -d -m 0755 "$own" "$lib" "$lib/shim"
   install -m 0644 "$here/Logo.qml" "$own/Logo.qml"
   install -m 0644 "$here/Logo.qml" "$here/shutdown.png" "$lib/"
-  install -m 0755 "$here/greeter" "$here/blank-shutdown" "$lib/"
+  install -m 0755 "$here/greeter" "$here/blank-shutdown" "$here/blank-lock" "$lib/"
   install -m 0755 "$here/shim/quickshell" "$lib/shim/quickshell"
   # The font of the earlier version, which drew a word.
   rm -f "$own/logo.ttf"
@@ -73,6 +83,21 @@ UNIT
   systemctl daemon-reload
   systemctl enable --now taomarchy-boot-logo-shutdown.path
   "$lib/blank-shutdown"
+
+  install -d -m 0755 "${pacman_hook%/*}"
+  cat >"$pacman_hook" <<HOOK
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = ${scribble#/}
+
+[Action]
+Description = Black picture in place of Hyprland's lock scribble (taomarchy-boot-logo)
+When = PostTransaction
+Exec = $lib/blank-lock
+HOOK
+  "$lib/blank-lock"
 fi
 
 log=$(mktemp)

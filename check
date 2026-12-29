@@ -50,6 +50,12 @@ else
   line OUT "shutdown screen: Omarchy's picture is back, or the watch is off"
 fi
 
+if [[ ! -f /usr/share/hypr/lockdead2.png ]] || { cmp -s "$here/shutdown.png" /usr/share/hypr/lockdead2.png && [[ -f /etc/pacman.d/hooks/taomarchy-boot-logo-lock.hook ]]; }; then
+  line ok "lock screen: Hyprland's scribble is black and a pacman hook keeps it so"
+else
+  line OUT "lock screen: Hyprland's scribble (lockdead2.png) is back, or its pacman hook is gone"
+fi
+
 (( ${#bad[@]} == 0 )) && exit 0
 if [[ ${quiet:-} ]]; then
   notify-send "Boot logo" "$(printf '%s\n' "${bad[@]}")"$'\n'"Run $here/install.sh" 2>/dev/null

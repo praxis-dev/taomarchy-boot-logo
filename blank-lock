@@ -1,0 +1,17 @@
+#!/bin/bash
+# Run by root, at install and by a pacman hook after every Hyprland update:
+# puts the black picture in place of Hyprland's "Hyprland! :)" scribble.
+#
+# Hyprland draws /usr/share/hypr/lockdead2.png over a locked screen that has
+# no lock screen on it yet while another screen has one: for a moment after a
+# wake or when a monitor comes back. It looks for the file in /usr/share first
+# and has no setting for it, so the file itself is replaced; Hyprland's own is
+# kept beside this script for remove.sh. lockdead.png, the page with the way
+# out when the lock screen has really died, is left alone.
+lib=/usr/local/lib/taomarchy-boot-logo
+black=$lib/shutdown.png
+file=/usr/share/hypr/lockdead2.png
+[[ -f $black && -f $file ]] || exit 0
+cmp -s "$black" "$file" && exit 0
+cp -f "$file" "$lib/lockdead2.orig.png"
+install -m 0644 "$black" "$file"
