@@ -1,0 +1,75 @@
+#!/bin/bash
+# Stands in front of quickshell for two of Omarchy's screens only, and gives
+# them the empty Logo.qml beside this folder in place of Omarchy's wordmark:
+#
+#   the cover of the starting desktop (shell/startup-cover.qml), which loads
+#   $OMARCHY_PATH/default/splash/ui/Logo.qml: it gets an OMARCHY_PATH whose
+#   every entry links to the real one, but for that file;
+#   the login screen (default/splash/ui/greeter.qml): it runs from a copy of
+#   its folder with the logo replaced.
+#
+# Everything else, and either of the two when something is not as expected,
+# runs as it was called. bin/omarchy-launch-shell and greeter put this folder
+# in front of PATH for the one program that starts these screens.
+own=$(dirname "$(readlink -f "$0")")
+logo=$(dirname "$own")/Logo.qml
+
+# Out of PATH again, so nothing started from here on finds this file.
+path=""
+IFS=: read -ra parts <<<"$PATH"
+for part in "${parts[@]}"; do
+  [[ $part == "$own" || $part == "$(dirname "$0")" ]] || path+=${path:+:}$part
+done
+PATH=$path
+real=$(type -P quickshell) || real=/usr/bin/quickshell
+
+# Links every entry of folder $1 into folder $2, but the one named $3.
+link() {
+  local entry
+  for entry in "$1"/*; do
+    [[ ${entry##*/} == "$3" ]] || ln -s "$entry" "$2/" || return 1
+  done
+}
+
+cover() {
+  local src=${OMARCHY_PATH:-} fake
+  [[ -f $src/default/splash/ui/Logo.qml && -d ${XDG_RUNTIME_DIR:-} ]] || return 1
+  fake=$(mktemp -d "$XDG_RUNTIME_DIR/taomarchy-boot-logo.XXXXXX") || return 1
+  mkdir -p "$fake/default/splash/ui" &&
+    link "$src" "$fake" default &&
+    link "$src/default" "$fake/default" splash &&
+    link "$src/default/splash" "$fake/default/splash" ui &&
+    link "$src/default/splash/ui" "$fake/default/splash/ui" Logo.qml &&
+    cp "$logo" "$fake/default/splash/ui/Logo.qml" || return 1
+  export OMARCHY_PATH=$fake
+}
+
+# Prints the greeter.qml of a copy of the folder of $1.
+greeter() {
+  local copy
+  [[ -f ${1%/*}/Logo.qml && -d ${XDG_RUNTIME_DIR:-} ]] || return 1
+  copy=$(mktemp -d "$XDG_RUNTIME_DIR/taomarchy-boot-logo.XXXXXX") || return 1
+  cp "${1%/*}"/*.qml "$copy/" && cp "$logo" "$copy/Logo.qml" || return 1
+  echo "$copy/greeter.qml"
+}
+
+args=("$@")
+if [[ -f $logo ]]; then
+  for i in "${!args[@]}"; do
+    case ${args[i]} in
+      */shell/startup-cover.qml)
+        cover || echo "taomarchy-boot-logo: could not prepare the cover; Omarchy's logo stays" >&2
+        break
+        ;;
+      */default/splash/ui/greeter.qml)
+        if copy=$(greeter "${args[i]}"); then
+          args[i]=$copy
+        else
+          echo "taomarchy-boot-logo: could not copy the login screen; Omarchy's logo stays" >&2
+        fi
+        break
+        ;;
+    esac
+  done
+fi
+exec "$real" "${args[@]}"

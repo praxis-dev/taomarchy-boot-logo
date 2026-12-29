@@ -1,0 +1,15 @@
+#!/bin/bash
+# Linked as ~/.local/bin/omarchy-launch-shell, in front of Omarchy's own: runs
+# that one, unchanged, with ../shim in front of PATH, so the cover it starts
+# over the starting desktop comes up without the logo (see shim/quickshell).
+here=$(dirname "$(readlink -f "$0")")
+real=""
+while IFS= read -r candidate; do
+  [[ $candidate -ef $0 ]] && continue
+  real=$candidate
+  break
+done < <(type -aP omarchy-launch-shell)
+[[ -n $real ]] || real=/usr/bin/omarchy-launch-shell
+shim=$(readlink -f "$here/../shim")
+[[ -x $shim/quickshell ]] && PATH=$shim:$PATH
+exec "$real" "$@"

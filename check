@@ -1,0 +1,55 @@
+#!/bin/bash
+# Says whether every screen is still without the logo: one line per screen,
+# exit 1 when one is not. An Omarchy update can take a part out (it rewrites
+# the login screen's configuration, or changes how a screen loads its logo).
+#
+#   check            print the lines
+#   check --notify   print nothing; a desktop notification when a part is out
+#                    (the post-update hook runs this)
+here="$(dirname "$(readlink -f "$0")")"
+lib=/usr/local/lib/taomarchy-boot-logo
+omarchy=${OMARCHY_PATH:-/usr/share/omarchy}
+bad=()
+line() {
+  [[ $1 == ok ]] || bad+=("$2")
+  [[ ${quiet:-} ]] || printf '  %-4s %s\n' "$1" "$2"
+}
+[[ ${1:-} == --notify ]] && quiet=1
+
+if [[ -f /etc/initcpio/install/taomarchy-boot-logo ]] && grep -qs taomarchy-boot-logo /etc/mkinitcpio.conf.d/zz-taomarchy-boot-logo.conf &&
+  cmp -s "$here/Logo.qml" /etc/taomarchy-boot-logo/Logo.qml; then
+  line ok "boot splash: the hook is in the boot image's configuration"
+else
+  line OUT "boot splash: the mkinitcpio hook or its logo is missing or old"
+fi
+
+launcher=$(type -P omarchy-launch-shell)
+if [[ $launcher -ef $here/bin/omarchy-launch-shell ]] && grep -qs 'startup-cover.qml' /usr/bin/omarchy-launch-shell &&
+  grep -qs 'OMARCHY_PATH") + "/default/splash/ui/Logo.qml"' "$omarchy/shell/startup-cover.qml"; then
+  line ok "starting desktop: the cover is started through bin/omarchy-launch-shell"
+elif [[ ! $launcher -ef $here/bin/omarchy-launch-shell ]]; then
+  line OUT "starting desktop: ~/.local/bin/omarchy-launch-shell is not the first in PATH"
+else
+  line OUT "starting desktop: Omarchy starts the cover or loads its logo in a new way"
+fi
+
+if [[ ! -r /etc/greetd/config.toml ]]; then
+  line ok "login screen: no greetd configuration to read"
+elif grep -q "^command = \"$lib/greeter" /etc/greetd/config.toml && [[ -x $lib/greeter && -x $lib/shim/quickshell && -x $omarchy/default/splash/greeter ]] &&
+  grep -qs 'quickshell --path /usr/share/omarchy/default/splash/ui/greeter.qml' "$omarchy/default/splash/greeter.lua"; then
+  line ok "login screen: greetd starts $lib/greeter"
+else
+  line OUT "login screen: greetd does not start $lib/greeter, or Omarchy starts its login screen in a new way"
+fi
+
+if cmp -s "$here/shutdown.png" /var/lib/omarchy/login/shutdown.png && systemctl -q is-enabled taomarchy-boot-logo-shutdown.path 2>/dev/null; then
+  line ok "shutdown screen: the picture is black and is watched"
+else
+  line OUT "shutdown screen: Omarchy's picture is back, or the watch is off"
+fi
+
+(( ${#bad[@]} == 0 )) && exit 0
+if [[ ${quiet:-} ]]; then
+  notify-send "Boot logo" "$(printf '%s\n' "${bad[@]}")"$'\n'"Run $here/install.sh" 2>/dev/null
+fi
+exit 1

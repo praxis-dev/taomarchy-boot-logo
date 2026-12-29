@@ -1,8 +1,8 @@
 #!/bin/bash
 # mkinitcpio build hook, installed as /etc/initcpio/install/taomarchy-boot-logo.
 # Runs after omarchy-splash and replaces the logo that hook put in the image
-# with the empty one in /etc/taomarchy-boot-logo, and moves the unlock field
-# and the progress bar to the middle of the screen, where the logo was.
+# with the empty one in /etc/taomarchy-boot-logo, which also brings the unlock
+# field and the progress bar to the middle of the screen, where the logo was.
 #
 # The stock logo stays, with a warning, when Omarchy's splash is not in the
 # image or no longer uses its logo the way the replacement expects.
@@ -43,15 +43,12 @@ build() {
     esac
   done < <(sed -n '/^  Logo {$/,/^  }$/p' "$stock/Splash.qml")
 
-  install -m 0644 "$own/Logo.qml" "$BUILDROOT$ui/Logo.qml"
-
-  # The field stands 40px under the logo, and the bar on the field. Without a
-  # logo they go to the middle of the screen.
-  if [[ $(grep -cxF "$under" "$BUILDROOT$ui/Splash.qml") == 1 ]]; then
-    sed -i "s|^$under\$|    y: (parent.height - height) / 2|" "$BUILDROOT$ui/Splash.qml"
-  else
-    warning "taomarchy-boot-logo: Omarchy's Splash.qml places the unlock field differently; the logo is gone, the field stays below the middle"
+  # The field stands 40px under the logo, and the bar on the field: the empty
+  # logo moves itself up so that they come to the middle of the screen.
+  if ! grep -qxF "$under" "$BUILDROOT$ui/Splash.qml"; then
+    warning "taomarchy-boot-logo: Omarchy's Splash.qml places the unlock field differently; the logo is gone, the field may stand off the middle"
   fi
+  install -m 0644 "$own/Logo.qml" "$BUILDROOT$ui/Logo.qml"
 }
 
 help() {

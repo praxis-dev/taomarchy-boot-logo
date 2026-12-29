@@ -1,26 +1,78 @@
 #!/bin/bash
-# The part of install.sh that needs root. Usage: root-install <Logo.qml> | --remove
-# Copies the (empty) logo to /etc/taomarchy-boot-logo (the boot image is built
-# by root and must not read files a user can change), installs the mkinitcpio
-# hook and rebuilds the boot images.
+# The part of install.sh that needs root. Usage: root-install | --remove
+#
+#   boot splash      the empty logo in /etc/taomarchy-boot-logo, the mkinitcpio
+#                    hook, a rebuild of the boot images;
+#   login screen     /usr/local/lib/taomarchy-boot-logo/greeter in place of
+#                    Omarchy's greeter in /etc/greetd/config.toml (from the
+#                    next boot);
+#   shutdown screen  the black picture in /var/lib/omarchy/login/shutdown.png,
+#                    and a systemd path unit that puts it back whenever Omarchy
+#                    writes its own (every theme change).
+#
+# Root runs only the copies made here, never a file a user can change.
 set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
 here="$(dirname "$(readlink -f "$0")")"
 own=/etc/taomarchy-boot-logo
+lib=/usr/local/lib/taomarchy-boot-logo
 hook=/etc/initcpio/install/taomarchy-boot-logo
 dropin=/etc/mkinitcpio.conf.d/zz-taomarchy-boot-logo.conf
+greetd=/etc/greetd/config.toml
+stock_greeter=/usr/share/omarchy/default/splash/greeter
+unit=/etc/systemd/system/taomarchy-boot-logo-shutdown
+picture=/var/lib/omarchy/login/shutdown.png
 
 if [[ ${1:-} == --remove ]]; then
+  systemctl disable --now taomarchy-boot-logo-shutdown.path 2>/dev/null || true
+  rm -f "$unit.path" "$unit.service"
+  systemctl daemon-reload
+  # Omarchy draws its own again at the next theme change, or at once when
+  # remove.sh runs omarchy-theme-set-splash after this.
+  if [[ -f $lib/shutdown.png ]] && cmp -s "$lib/shutdown.png" "$picture"; then rm -f "$picture"; fi
+  [[ -f $greetd ]] && sed -i "s|^command = \"$lib/greeter|command = \"$stock_greeter|" "$greetd"
+  rm -f "$lib/greeter" "$lib/blank-shutdown" "$lib/shutdown.png" "$lib/Logo.qml" "$lib/shim/quickshell"
+  rmdir "$lib/shim" "$lib" 2>/dev/null || true
   rm -f "$own/Logo.qml" "$own/logo.ttf" "$hook" "$dropin"
   rmdir "$own" 2>/dev/null || true
 else
-  [[ -f ${1:-} ]] || { echo "usage: root-install <Logo.qml> | --remove" >&2; exit 1; }
-  install -d -m 0755 "$own"
-  install -m 0644 "$1" "$own/Logo.qml"
+  install -d -m 0755 "$own" "$lib" "$lib/shim"
+  install -m 0644 "$here/Logo.qml" "$own/Logo.qml"
+  install -m 0644 "$here/Logo.qml" "$here/shutdown.png" "$lib/"
+  install -m 0755 "$here/greeter" "$here/blank-shutdown" "$lib/"
+  install -m 0755 "$here/shim/quickshell" "$lib/shim/quickshell"
   # The font of the earlier version, which drew a word.
   rm -f "$own/logo.ttf"
   install -m 0644 "$here/initcpio-hook" "$hook"
   printf '%s\n' '# Removes the logo of the boot splash (taomarchy-boot-logo tweak).' 'HOOKS+=(taomarchy-boot-logo)' >"$dropin"
+
+  if [[ -f $greetd ]] && grep -q "^command = \"$stock_greeter" "$greetd"; then
+    sed -i "s|^command = \"$stock_greeter|command = \"$lib/greeter|" "$greetd"
+  elif [[ -f $greetd ]] && ! grep -q "^command = \"$lib/greeter" "$greetd"; then
+    echo "taomarchy-boot-logo: $greetd does not start Omarchy's greeter; the login screen is left as it is." >&2
+  fi
+
+  cat >"$unit.path" <<UNIT
+[Unit]
+Description=Watch for Omarchy writing its shutdown picture (taomarchy-boot-logo)
+
+[Path]
+PathChanged=${picture%/*}
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  cat >"$unit.service" <<UNIT
+[Unit]
+Description=Black shutdown picture in place of Omarchy's (taomarchy-boot-logo)
+
+[Service]
+Type=oneshot
+ExecStart=$lib/blank-shutdown
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now taomarchy-boot-logo-shutdown.path
+  "$lib/blank-shutdown"
 fi
 
 log=$(mktemp)

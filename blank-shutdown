@@ -1,0 +1,9 @@
+#!/bin/bash
+# Run by root (taomarchy-boot-logo-shutdown.service) whenever Omarchy writes
+# its shutdown picture, on every theme change: puts the black one in its place.
+# The shutdown screen of the desktop and Plymouth after it both show that file.
+src=/usr/local/lib/taomarchy-boot-logo/shutdown.png
+dest=/var/lib/omarchy/login/shutdown.png
+[[ -f $src && -d ${dest%/*} ]] || exit 0
+cmp -s "$src" "$dest" && exit 0
+install -m 0644 "$src" "$dest.taomarchy" && mv -fT "$dest.taomarchy" "$dest"

@@ -1,0 +1,8 @@
+#!/bin/bash
+# The login screen without the logo, installed as
+# /usr/local/lib/taomarchy-boot-logo/greeter and named in /etc/greetd/config.toml
+# in place of Omarchy's greeter: runs that one, unchanged, with shim/ in front
+# of PATH (see shim/quickshell).
+own=/usr/local/lib/taomarchy-boot-logo
+[[ -x $own/shim/quickshell ]] && PATH=$own/shim:$PATH
+exec /usr/share/omarchy/default/splash/greeter "$@"
